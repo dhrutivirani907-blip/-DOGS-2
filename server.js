@@ -11,7 +11,6 @@ const app=express();
 app.set('trust proxy',1);
 app.use(helmet({contentSecurityPolicy:false,crossOriginEmbedderPolicy:false}));
 app.use(express.json({limit:'2mb'}));
-const FRONTEND_ORIGIN=new URL(FRONTEND_URL).origin;
 app.use((req,res,next)=>{
  const origin=req.headers.origin;
  if(origin===FRONTEND_ORIGIN){
@@ -28,6 +27,7 @@ const DATABASE_URL=process.env.DATABASE_URL;
 const BOT_TOKEN=process.env.BOT_TOKEN;
 const BOT_USERNAME=(process.env.BOT_USERNAME||'Dogs2EarningBot').replace(/^@/,'');
 const FRONTEND_URL=(process.env.FRONTEND_URL||'https://dhrutivirani907-blip.github.io/-DOGS-2/').replace(/\/$/,'');
+const FRONTEND_ORIGIN=new URL(FRONTEND_URL).origin;
 const APP_URL=(process.env.APP_URL||'https://dogs-2-gomn.onrender.com').replace(/\/$/,'');
 const ADMIN_PASSWORD=process.env.ADMIN_PASSWORD;
 const ADMIN_TELEGRAM_ID=String(process.env.ADMIN_TELEGRAM_ID||'8163641894');
