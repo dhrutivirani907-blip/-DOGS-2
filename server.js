@@ -7,6 +7,19 @@ const jwt=require('jsonwebtoken');
 const rateLimit=require('express-rate-limit');
 const helmet=require('helmet');
 
+const PORT=process.env.PORT||3000;
+const DATABASE_URL=process.env.DATABASE_URL;
+const BOT_TOKEN=(process.env.BOT_TOKEN||'').trim();
+const BOT_USERNAME=(process.env.BOT_USERNAME||'Dogs2EarningBot').replace(/^@/,'');
+const FRONTEND_URL=(process.env.FRONTEND_URL||'https://dhrutivirani907-blip.github.io/-DOGS-2/').replace(/\/$/,'');
+const FRONTEND_ORIGIN=new URL(FRONTEND_URL).origin;
+const APP_URL=(process.env.APP_URL||'https://dogs-2-gomn.onrender.com').replace(/\/$/,'');
+const ADMIN_PASSWORD=process.env.ADMIN_PASSWORD;
+const ADMIN_TELEGRAM_ID=String(process.env.ADMIN_TELEGRAM_ID||'8163641894');
+const ADMIN_JWT_SECRET=process.env.ADMIN_JWT_SECRET||'';
+const WEBHOOK_SECRET=process.env.TELEGRAM_WEBHOOK_SECRET||'';
+if(!DATABASE_URL)console.error('DATABASE_URL is not configured in Render environment variables.');
+
 const app=express();
 app.set('trust proxy',1);
 app.use(helmet({contentSecurityPolicy:false,crossOriginEmbedderPolicy:false}));
@@ -22,17 +35,6 @@ app.use((req,res,next)=>{
  if(req.method==='OPTIONS')return res.sendStatus(204);
  next();
 });
-const PORT=process.env.PORT||3000;
-const DATABASE_URL=process.env.DATABASE_URL;
-const BOT_TOKEN=process.env.BOT_TOKEN;
-const BOT_USERNAME=(process.env.BOT_USERNAME||'Dogs2EarningBot').replace(/^@/,'');
-const FRONTEND_URL=(process.env.FRONTEND_URL||'https://dhrutivirani907-blip.github.io/-DOGS-2/').replace(/\/$/,'');
-const FRONTEND_ORIGIN=new URL(FRONTEND_URL).origin;
-const APP_URL=(process.env.APP_URL||'https://dogs-2-gomn.onrender.com').replace(/\/$/,'');
-const ADMIN_PASSWORD=process.env.ADMIN_PASSWORD;
-const ADMIN_TELEGRAM_ID=String(process.env.ADMIN_TELEGRAM_ID||'8163641894');
-const ADMIN_JWT_SECRET=process.env.ADMIN_JWT_SECRET||'';
-const WEBHOOK_SECRET=process.env.TELEGRAM_WEBHOOK_SECRET||'';
 const pool=new Pool({connectionString:DATABASE_URL,ssl:process.env.PGSSL==='false'?false:{rejectUnauthorized:false},max:5,idleTimeoutMillis:30000,connectionTimeoutMillis:10000});
 const apiLimit=rateLimit({windowMs:60_000,limit:100,standardHeaders:true,legacyHeaders:false});
 app.use('/api',apiLimit);
@@ -64,16 +66,18 @@ function publicId(){return crypto.randomBytes(5).toString('hex').toUpperCase().s
 function referralCode(){return crypto.randomBytes(6).toString('hex')}
 function parseInitData(raw){
  if(!BOT_TOKEN)throw new Error('BOT_TOKEN is not configured');
- const p=new URLSearchParams(raw||'');const hash=p.get('hash');if(!hash)throw new Error('Open this Mini App from Telegram');
+ const p=new URLSearchParams(raw||'');const hash=p.get('hash');
+ if(!hash||!/^[a-f0-9]{64}$/i.test(hash))throw new Error('Telegram login data is missing. Close and reopen the Mini App in Telegram.');
  p.delete('hash');p.delete('signature');
  const data=[...p.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>`${k}=${v}`).join('\n');
  const secret=crypto.createHmac('sha256','WebAppData').update(BOT_TOKEN).digest();
  const calc=crypto.createHmac('sha256',secret).update(data).digest('hex');
  const a=Buffer.from(calc,'hex'),b=Buffer.from(hash,'hex');
- if(a.length!==b.length||!crypto.timingSafeEqual(a,b))throw new Error('Telegram authentication failed');
+ if(a.length!==b.length||!crypto.timingSafeEqual(a,b))throw new Error('Telegram authentication failed. Check that Render BOT_TOKEN belongs to this Mini App bot.');
  const authDate=Number(p.get('auth_date')||0);
- if(!authDate||Date.now()/1000-authDate>86400)throw new Error('Telegram session expired. Reopen the app.');
- const user=JSON.parse(p.get('user')||'{}');if(!user.id)throw new Error('Telegram user missing');
+ if(!authDate||authDate>Date.now()/1000+60||Date.now()/1000-authDate>86400)throw new Error('Telegram session expired. Close and reopen the Mini App.');
+ let user={};try{user=JSON.parse(p.get('user')||'{}')}catch(e){throw new Error('Telegram user data is invalid. Reopen the Mini App.')}
+ if(!user.id)throw new Error('Telegram user missing. Reopen the Mini App from Telegram.');
  return {user,startParam:p.get('start_param')||''};
 }
 async function auth(req,res,next){
